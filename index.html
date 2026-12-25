@@ -83,7 +83,8 @@ function render(){
  if(page==='watch') makePlayer();
 }
 function go(p,id){
- if(page==='watch'&&p!=='watch'&&D.cycle>0&&!confirm('আপনার পড়াশোনার সেশন এখনো সম্পন্ন হয়নি। আপনি কি সত্যিই বের হতে চান?'))return;
+ if(page==='watch'&&p!=='watch'&&D.cycle>0&&!confirm('আপনার পড়াশোনার সেশন এখনো সম্পন্ন হয়নি। বের হলে টাইমার আবার ৫০ মিনিট থেকে শুরু হবে। আপনি কি সত্যিই বের হতে চান?'))return;
+ if(page==='watch'&&p!=='watch'){tick();D.cycle=0;save()}
  page=p; cur=D.classes.find(c=>c.id===id)||null; say(''); render();
 }
 function makePlayer(start){
@@ -127,6 +128,8 @@ async function restore(f){try{const x=JSON.parse(await f.text()),ok=s=>/^\w+$/.t
  if(!x.classes.every(c=>ok(c.id)&&/^[\w-]{11}$/.test(c.vid)&&typeof c.progress==='number')||!x.notes.every(n=>ok(n.id)&&ok(n.cid)&&typeof n.at==='number'))throw 0;
  if(confirm('বর্তমান ডেটা বদলে যাবে। চালিয়ে যাবেন?')){D={...blank(),...x};save();go('home')}}catch{say('ব্যাকআপ ফাইল সঠিক নয়।')}}
 const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';document.head.append(s);
+D.cycle=0;save();
+addEventListener('pageshow',e=>{if(e.persisted){D.cycle=0;playing=false;save();render()}});
 setInterval(tick,1000);render();
 </script>
 </body>
