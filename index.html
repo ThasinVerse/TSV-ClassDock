@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#071426">
+<title>TSV ClassDock</title>
+<link rel="icon" type="image/png" sizes="192x192" href="icon.png?v=2">
+<link rel="apple-touch-icon" href="icon.png?v=2">
+<link rel="manifest" href="manifest.json?v=2">
+<meta name="apple-mobile-web-app-title" content="ClassDock">
+<meta property="og:type" content="website">
+<meta property="og:title" content="TSV ClassDock">
+<meta property="og:description" content="Learn Without Distraction.">
+<meta property="og:url" content="https://USERNAME.github.io/REPO/">
+<meta property="og:image" content="https://USERNAME.github.io/REPO/logo.png?v=2">
+<meta name="twitter:card" content="summary">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#071426;color:#fff;font-family:Inter,'Hind Siliguri',system-ui,sans-serif}
+header{background:#0B1B30;border-bottom:1px solid #1D3452;padding:10px}
+header b{display:flex;gap:8px;align-items:center}
+header img{width:36px;border-radius:8px}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+main{max-width:900px;margin:auto;padding:14px}
+button,input,select{font:inherit;color:#fff;border:1px solid #1D3452;border-radius:10px;padding:10px;background:#0B1B30}
+button{cursor:pointer;background:#1687FF;border:0}
+nav button{background:none;color:#A9B8CC}
+nav button.on{background:#1687FF;color:#fff}
+input,select{width:100%;margin:5px 0}
+.card{background:#101F35;border:1px solid #1D3452;border-radius:14px;padding:12px;margin:10px 0}
+.card img{width:100%;border-radius:8px}
+.mute{color:#A9B8CC}
+.video{aspect-ratio:16/9;background:#000}
+.video iframe{width:100%;height:100%}
+.hero{display:block;width:min(240px,70%);margin:8px auto}
+</style>
+</head>
+<body>
+<header><b><img src="icon.png" alt="">TSV ClassDock</b><nav id="nav"></nav></header>
+<main><p id="msg" role="status"></p><div id="app"></div></main>
+<script>
+const KEY='classdock-lite', SUB=['Physics','Chemistry','Higher Mathematics','Biology','ICT','English','Bangla','Other'];
+const TYPE=['One Shot','Full Chapter','Topic-wise','Revision','Practice / MCQ'];
+const blank=()=>({classes:[],notes:[],days:{},subs:{},cycle:0,breakEnd:0});
+let D=blank(); try{D={...D,...JSON.parse(localStorage.getItem(KEY))}}catch{}
+let page='home', cur=null, player=null, playing=false, last=Date.now(), audio=null, sub='', q='';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(D))}catch{say('ডেটা সেভ করা যায়নি।')}};
+const say=t=>$('#msg').textContent=t;
+const today=()=>new Date().toLocaleDateString('en-CA');
+const time=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+const mins=s=>Math.floor((s||0)/60)+' মিনিট';
+const opts=a=>a.map(x=>`<option>${x}</option>`).join('');
+const vid=u=>{try{const x=new URL(u.trim()),h=x.hostname.replace(/^(www|m)\./,'');
+ const id=h==='youtu.be'?x.pathname.slice(1):h==='youtube.com'?(x.searchParams.get('v')||x.pathname.match(/^\/(embed|shorts)\/([^/]+)/)?.[2]):'';
+ return /^[\w-]{11}$/.test(id)?id:null}catch{return null}};
+
+const card=c=>`<div class="card"><img src="https://i.ytimg.com/vi/${c.vid}/hqdefault.jpg" alt=""><h3>${esc(c.title)}</h3>
+<p class="mute">${esc(c.subject)}, ${esc(c.chapter)}, ${esc(c.type)} | ${c.done?'সম্পন্ন':'অসম্পূর্ণ'} (${Math.floor(c.progress)}%)</p>
+<button onclick="go('watch','${c.id}')">দেখুন</button> <button onclick="mark('${c.id}')">${c.star?'★':'☆'} বুকমার্ক</button> <button onclick="del('${c.id}')">মুছুন</button></div>`;
+const noteRow=n=>`<div class="card"><button onclick="seek('${n.id}')">${time(n.at)}</button> ${esc(n.text)} <button onclick="delNote('${n.id}')">মুছুন</button></div>`;
+const list=()=>D.classes.filter(c=>(!sub||c.subject===sub)&&(c.title+c.chapter).toLowerCase().includes(q.toLowerCase())).map(card).join('')||'<p class="mute">কোনো ক্লাস নেই।</p>';
+
+const views={
+ home:()=>`<img class="hero" src="logo.png" alt="TSV ClassDock লোগো"><h2>${D.classes.length?'আজকের পড়াশোনা':'স্বাগতম! প্রথম ক্লাস যোগ করুন'}</h2><p class="mute">Learn Without Distraction.</p>
+ <div class="card">আজ: ${mins(D.days[today()])}<br>মোট: ${mins(Object.values(D.days).reduce((a,b)=>a+b,0))}<br>সম্পন্ন ক্লাস: ${D.classes.filter(c=>c.done).length} / ${D.classes.length}</div>
+ <h3>বিষয়ভিত্তিক সময়</h3><div class="card">${SUB.map(s=>`${s}: ${mins(D.subs[s])}`).join('<br>')}</div>`,
+ library:()=>`<h2>আমার ক্লাস</h2><input placeholder="খুঁজুন" value="${esc(q)}" oninput="q=this.value;$('#list').innerHTML=list()">
+ <select onchange="sub=this.value;$('#list').innerHTML=list()"><option value="">সব বিষয়</option>${SUB.map(s=>`<option ${s===sub?'selected':''}>${s}</option>`).join('')}</select><div id="list">${list()}</div>`,
+ add:()=>`<h2>নতুন ক্লাস যোগ করুন</h2><div class="card"><input id="url" placeholder="YouTube লিংক"><input id="title" placeholder="ক্লাসের শিরোনাম"><input id="chapter" placeholder="অধ্যায়"><select id="subject">${opts(SUB)}</select><select id="type">${opts(TYPE)}</select><button onclick="addClass()">সেভ করুন</button></div>`,
+ watch:()=>`<h2>${esc(cur.title)}</h2><p>ফোকাস সময় বাকি: <b id="t">${time(3000-D.cycle)}</b></p><div class="video"><div id="yt"></div></div>
+ <p><button onclick="done()">সম্পন্ন / অসম্পূর্ণ</button> <button onclick="alarmOn()">অ্যালার্ম চালু করুন</button></p>
+ <input id="note" placeholder="এই মুহূর্তের নোট"><button onclick="addNote()">নোট যোগ করুন</button>${D.notes.filter(n=>n.cid===cur.id).map(noteRow).join('')}`,
+ notes:()=>`<h2>আমার নোট</h2>${D.notes.map(noteRow).join('')||'<p class="mute">এখনো কোনো নোট নেই।</p>'}`,
+ settings:()=>`<h2>Settings</h2><div class="card"><button onclick="backup()">ব্যাকআপ ডাউনলোড</button><p>ব্যাকআপ ফিরিয়ে আনুন</p><input type="file" accept=".json" onchange="restore(this.files[0])"><p class="mute">ডেটা শুধু এই ব্রাউজারে থাকে। ব্রাউজার ডেটা মুছলে হারিয়ে যাবে।</p></div>`
+};
+function render(){
+ player?.destroy?.(); player=null; playing=false;
+ $('#nav').innerHTML=[['home','Dashboard'],['library','আমার ক্লাস'],['add','ক্লাস যোগ'],['notes','নোট'],['settings','Settings']].map(([k,l])=>`<button class="${k===page?'on':''}" onclick="go('${k}')">${l}</button>`).join('');
+ $('#app').innerHTML=views[page]();
+ if(page==='watch') makePlayer();
+}
+function go(p,id){
+ if(page==='watch'&&p!=='watch'&&D.cycle>0&&!confirm('আপনার পড়াশোনার সেশন এখনো সম্পন্ন হয়নি। আপনি কি সত্যিই বের হতে চান?'))return;
+ page=p; cur=D.classes.find(c=>c.id===id)||null; say(''); render();
+}
+function makePlayer(start){
+ if(page!=='watch')return;
+ if(!window.YT?.Player)return setTimeout(()=>makePlayer(start),300);
+ if(player||!$('#yt'))return;
+ player=new YT.Player('yt',{videoId:cur.vid,playerVars:{start:Math.floor(start??(cur.done?0:cur.pos)),rel:0,playsinline:1},events:{
+  onStateChange:e=>{tick();playing=e.data===1;last=Date.now()},
+  onError:()=>say('ভিডিওটি চালানো যাচ্ছে না। এটি প্রাইভেট, মুছে ফেলা বা এম্বেড বন্ধ থাকতে পারে।')}});
+}
+function ring(t){say(t);if(audio){const o=audio.createOscillator();o.connect(audio.destination);o.start();o.stop(audio.currentTime+1.5)}
+ if(window.Notification?.permission==='granted')try{new Notification(t)}catch{}}
+function alarmOn(){audio=new AudioContext();window.Notification?.requestPermission();say('অ্যালার্ম চালু হয়েছে।')}
+function tick(){
+ const now=Date.now(),s=(now-last)/1000;last=now;
+ if(D.breakEnd){if(now>=D.breakEnd){D.breakEnd=0;save();ring('বিরতি শেষ! এবার আবার পড়াশোনায় ফিরে যান।')}else{player?.pauseVideo?.();say('বিরতি: '+time((D.breakEnd-now)/1000))}return}
+ if(!playing||!cur)return;
+ D.days[today()]=(D.days[today()]||0)+s; D.subs[cur.subject]=(D.subs[cur.subject]||0)+s; D.cycle+=s;
+ const len=player?.getDuration?.();
+ if(len){cur.pos=player.getCurrentTime();cur.progress=Math.max(cur.progress,cur.pos/len*100);if(cur.progress>95)cur.done=true}
+ if(D.cycle>=3000){D.cycle=0;D.breakEnd=now+600000;playing=false;player.pauseVideo();ring('অভিনন্দন! আপনার ৫০ মিনিটের পড়াশোনা সম্পন্ন হয়েছে। এবার ১০ মিনিট বিশ্রাম নিন।')}
+ if($('#t'))$('#t').textContent=time(3000-D.cycle);
+ save();
+}
+function addClass(){
+ const id=vid($('#url').value),title=$('#title').value.trim(),chapter=$('#chapter').value.trim();
+ if(!id)return say('সঠিক YouTube লিংক দিন।');
+ if(D.classes.some(c=>c.vid===id))return say('এই ভিডিও আগেই যোগ করা আছে।');
+ if(!title||!chapter)return say('শিরোনাম ও অধ্যায় লিখুন।');
+ D.classes.unshift({id:'c'+Date.now(),vid:id,title,chapter,subject:$('#subject').value,type:$('#type').value,pos:0,progress:0,done:false,star:false});
+ save();go('library');
+}
+function mark(id){const c=D.classes.find(c=>c.id===id);c.star=!c.star;save();render()}
+function del(id){if(!confirm('ক্লাসটি মুছবেন?'))return;D.classes=D.classes.filter(c=>c.id!==id);D.notes=D.notes.filter(n=>n.cid!==id);save();render()}
+function done(){cur.done=!cur.done;save();say(cur.done?'সম্পন্ন হিসেবে রাখা হলো।':'অসম্পূর্ণ হিসেবে রাখা হলো।')}
+function addNote(){const text=$('#note').value.trim();if(!text)return;const at=player?.getCurrentTime?.()||0;D.notes.push({id:'n'+Date.now(),cid:cur.id,text,at});cur.pos=at;save();$('#note').value='';$('#app').insertAdjacentHTML('beforeend',noteRow(D.notes.at(-1)))}
+function seek(id){const n=D.notes.find(n=>n.id===id);if(page==='watch')return player?.seekTo?.(n.at,true);const c=D.classes.find(c=>c.id===n.cid);c.pos=n.at;c.done=false;go('watch',c.id)}
+function delNote(id){if(!confirm('নোটটি মুছবেন?'))return;D.notes=D.notes.filter(n=>n.id!==id);save();if(page==='watch')cur.pos=player?.getCurrentTime?.()||cur.pos;render()}
+function backup(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(D)]));a.download='classdock-backup.json';a.click()}
+async function restore(f){try{const x=JSON.parse(await f.text()),ok=s=>/^\w+$/.test(s);
+ if(!x.classes.every(c=>ok(c.id)&&/^[\w-]{11}$/.test(c.vid)&&typeof c.progress==='number')||!x.notes.every(n=>ok(n.id)&&ok(n.cid)&&typeof n.at==='number'))throw 0;
+ if(confirm('বর্তমান ডেটা বদলে যাবে। চালিয়ে যাবেন?')){D={...blank(),...x};save();go('home')}}catch{say('ব্যাকআপ ফাইল সঠিক নয়।')}}
+const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';document.head.append(s);
+setInterval(tick,1000);render();
+</script>
+</body>
+</html>
